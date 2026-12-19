@@ -71,6 +71,11 @@ export type TFdMd = {
     messageList: (TFdMessageText | TFdMessageCompound | TFdMessageReply)[]
 }
 
+export const fdMd = {
+    parse: (source: TCoreMd) => {return fdMdParse(source)},
+    serialize: (fdMd: TFdMd) => {return fdMdSerialize(fdMd)}
+}
+
 type TAnyFdMdProperty =
     | TFdMdPropertyCreatedAt
     | TFdMdPropertyFrom
@@ -246,7 +251,7 @@ function parseItem(item: TCoreMdChapter, parentI1: number): TFdMessageCompoundIt
     };
 }
 
-export function fdMdParse(source: TCoreMd): TFdMd {
+function fdMdParse(source: TCoreMd): TFdMd {
     const out: TFdMd = { messageList: [] };
     if (source.startText !== undefined) out.startText = source.startText;
 
@@ -324,7 +329,7 @@ function serializeMessage(msg: TFdMessageText | TFdMessageCompound | TFdMessageR
     return chapter;
 }
 
-export function fdMdSerialize(fdMd: TFdMd): TCoreMd {
+function fdMdSerialize(fdMd: TFdMd): TCoreMd {
     const out: TCoreMd = { chapterList: [] };
     if (fdMd.startText !== undefined) out.startText = fdMd.startText;
     for (const msg of fdMd.messageList) out.chapterList.push(serializeMessage(msg));

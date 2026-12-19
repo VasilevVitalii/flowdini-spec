@@ -1,7 +1,7 @@
 export { FdTaskFile } from './FdTaskFile.js';
 export { coreMd } from './coreMd.js';
 export type { TCoreMd, TCoreMdChapter, TCoreMdProperty, TCoreMdLevel } from './coreMd.js';
-export { fdMdParse, fdMdSerialize } from './fdMd.js';
+export { fdMd } from './fdMd.js';
 export type {
   TFdMd,
   TFdMdIdx,
