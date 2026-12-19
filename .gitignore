@@ -3,3 +3,4 @@
 .connect.json
 node_modules/
 dist/
+.vscode/
