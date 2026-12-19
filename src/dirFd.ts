@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 /** Сырой доступ к `.md`-файлам каталога задачи: список / чтение / запись. */
-export class FdTaskFile {
+export class DirFd {
   private readonly dir: string;
 
   constructor(taskDir: string) {

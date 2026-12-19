@@ -1,4 +1,4 @@
-export { FdTaskFile } from './FdTaskFile.js';
+export { DirFd as FdTaskFile } from './dirFd.js';
 export { coreMd } from './coreMd.js';
 export type { TCoreMd, TCoreMdChapter, TCoreMdProperty, TCoreMdLevel } from './coreMd.js';
 export { fdMd } from './fdMd.js';
