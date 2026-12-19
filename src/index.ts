@@ -1,4 +1,6 @@
 export { FdTaskFile } from './FdTaskFile.js';
+export { coreMdParse, coreMdSerialize } from './coreMd.js';
+export type { TCoreMd, TCoreMdChapter, TCoreMdProperty, TCoreMdLevel } from './coreMd.js';
 export {
   textToStructure,
   inlineFieldToText,
