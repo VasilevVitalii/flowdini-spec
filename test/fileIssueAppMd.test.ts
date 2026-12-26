@@ -80,6 +80,28 @@ describe('fileIssueAppMd.parse', () => {
         expect(fileIssueAppMd.parse(coreMd.parse(once)).issueList).toHaveLength(1);
     });
 
+    it('### ISSUE в преамбуле — текст (L1/L2-only), round-trip идемпотентен', () => {
+        const md = [
+            '### ISSUE 7',
+            'текст преамбулы',
+            '',
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            '## OBJECT 1',
+            '[fd-obj-action:: create][fd-obj-kind:: view][fd-obj:: dbo.v1]',
+            '',
+            '### Назначение',
+            'текст объекта',
+        ].join('\n');
+        const parsed = fileIssueAppMd.parse(coreMd.parse(md));
+        expect(parsed.startText).toContain('### ISSUE 7');
+        const once = coreMd.serialize(fileIssueAppMd.serialize(parsed));
+        expect(once).toContain('### ISSUE 7\nтекст преамбулы');
+        const twice = coreMd.serialize(fileIssueAppMd.serialize(fileIssueAppMd.parse(coreMd.parse(once))));
+        expect(twice).toBe(once);
+    });
+
     it('две версии ISSUE — обе читаются, актуальная последняя', () => {
         const md = [
             '# ISSUE 1',

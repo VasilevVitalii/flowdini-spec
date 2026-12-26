@@ -73,7 +73,7 @@ function issueDomParse(source: TCoreMd): TFileIssueDom {
     }
     const startTrimmed = startRaw !== undefined ? trimBody(startRaw, eol) : undefined;
     if (startTrimmed !== undefined && startTrimmed !== "") out.startText = startTrimmed;
-    if (out.startText !== undefined) assertNoIssueHeading(out.startText, eol, "преамбула", 10);
+    if (out.startText !== undefined) assertNoIssueHeading(out.startText, eol, "преамбула", 3);
     for (const b of out.issueList) b.text = trimBody(b.text, eol);
     return out;
 }
@@ -105,7 +105,7 @@ function issueDomSerialize(dom: TFileIssueDom): TCoreMd {
         const start = trimBody(dom.startText, eol);
         if (start !== "") {
             validateText(start, eol, 1, "преамбула");
-            assertNoIssueHeading(start, eol, "преамбула", 10);
+            assertNoIssueHeading(start, eol, "преамбула", 3);
             out.startText = start + eol;
         }
     }

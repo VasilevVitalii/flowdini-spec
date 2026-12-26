@@ -29,7 +29,7 @@ export interface TCoreMdProperty {
 /** Глава: заголовок + строка свойств + вложенные главы + сырое тело. */
 export interface TCoreMdChapter {
     /** Уровень заголовка: 1 или 2 (ниже L2 — текст, не глава). */
-    level: TCoreMdLevel;
+    level: 1 | 2;
     /** Текст заголовка без решёток, сырой строкой (напр. `"ISSUE 1"`). */
     title: string;
     /** Строка свойств сразу после заголовка (`[kind:: val]` подряд, без пустых строк). */
@@ -130,7 +130,7 @@ function parsePropertyLine(line: string): TCoreMdProperty[] | null {
 }
 
 interface RawChapter {
-    level: TCoreMdLevel;
+    level: 1 | 2;
     title: string;
     propertyList: TCoreMdProperty[];
     chapterList: RawChapter[];
@@ -221,7 +221,7 @@ function coreMdParse(text: string): TCoreMd {
         }
         const m = HEADING_RE.exec(line);
         if (m && m[1].length <= 2) {
-            const level = m[1].length as TCoreMdLevel;
+            const level = m[1].length as 1 | 2;
             const title = m[2] ?? "";
             const chapter: RawChapter = {
                 level,

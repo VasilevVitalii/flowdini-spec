@@ -53,6 +53,24 @@ describe('fileIssueDomMd.parse', () => {
         expect(twice).toBe(once);
     });
 
+    it('### ISSUE в преамбуле — текст (L1/L2-only), round-trip идемпотентен', () => {
+        const md = [
+            '### ISSUE 7',
+            'текст преамбулы',
+            '',
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            'Остатки по складам',
+        ].join('\n');
+        const parsed = fileIssueDomMd.parse(coreMd.parse(md));
+        expect(parsed.startText).toContain('### ISSUE 7');
+        const once = coreMd.serialize(fileIssueDomMd.serialize(parsed));
+        expect(once).toContain('### ISSUE 7\nтекст преамбулы');
+        const twice = coreMd.serialize(fileIssueDomMd.serialize(fileIssueDomMd.parse(coreMd.parse(once))));
+        expect(twice).toBe(once);
+    });
+
     it('две версии ISSUE — граница по L1, актуальная последняя', () => {
         const md = [
             '# ISSUE 1',

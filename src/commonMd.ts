@@ -158,8 +158,8 @@ export function forEachHeadingLine(text: string, eol: string, cb: (level: number
 /**
  * В тексте не должно быть ISSUE-заголовка, который при чтении стал бы главой
  * (level < minLevel) и сломал round-trip. Строки внутри fenced-блока пропускаются.
- * Для преамбулы `minLevel` = 10 (главой становится заголовок любого уровня), для
- * тела ISSUE — 2 (`## ISSUE N` вложен в L1 и возвращается в текст).
+ * Для преамбулы `minLevel` = 3 (главой становится заголовок L1/L2; ниже L2 — текст),
+ * для тела ISSUE — 2 (`## ISSUE N` вложен в L1 и возвращается в текст).
  */
 export function assertNoIssueHeading(text: string, eol: string, ctx: string, minLevel: number): void {
     forEachHeadingLine(text, eol, (level, title) => {

@@ -54,7 +54,7 @@ export type TFileIssueAppIssue = {
     idx: { i1: number };
     title: 'ISSUE';
     propList: TIssueProps;
-    objectList: TFileIssueAppObject[];
+    objectList: [TFileIssueAppObject, ...TFileIssueAppObject[]];
 };
 
 export type TFileIssueApp = {
@@ -168,7 +168,7 @@ function bodyText(ch: TCoreMdChapter, eol: string): string {
     return text;
 }
 
-function parseObjects(chapters: TCoreMdChapter[], eol: string): TFileIssueAppObject[] {
+function parseObjects(chapters: TCoreMdChapter[], eol: string): [TFileIssueAppObject, ...TFileIssueAppObject[]] {
     if (chapters.length === 0) {
         throw new Error("fileIssueAppMd: ISSUE должен иметь хотя бы один OBJECT");
     }
@@ -194,7 +194,7 @@ function parseObjects(chapters: TCoreMdChapter[], eol: string): TFileIssueAppObj
             text: bodyText(item, eol),
         });
     }
-    return objects;
+    return objects as [TFileIssueAppObject, ...TFileIssueAppObject[]];
 }
 
 function issueAppParse(source: TCoreMd): TFileIssueApp {
@@ -236,7 +236,7 @@ function issueAppParse(source: TCoreMd): TFileIssueApp {
     const startTrimmed = startRaw !== undefined ? trimBody(startRaw, eol) : undefined;
     if (startTrimmed !== undefined && startTrimmed !== "") out.startText = startTrimmed;
     if (out.startText !== undefined) {
-        assertNoIssueHeading(out.startText, eol, "преамбула", 10);
+        assertNoIssueHeading(out.startText, eol, "преамбула", 3);
         assertNoObjectHeading(out.startText, eol, "преамбула");
     }
     for (const b of out.issueList) {
@@ -296,7 +296,7 @@ function issueAppSerialize(app: TFileIssueApp): TCoreMd {
         const start = trimBody(app.startText, eol);
         if (start !== "") {
             validateText(start, eol, 1, "преамбула");
-            assertNoIssueHeading(start, eol, "преамбула", 10);
+            assertNoIssueHeading(start, eol, "преамбула", 3);
             assertNoObjectHeading(start, eol, "преамбула");
             out.startText = start + eol;
         }
