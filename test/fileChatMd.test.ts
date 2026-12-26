@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coreMd } from '../src/coreMd.js';
 import { fileChatMd, EChatPropertyKind } from '../src/fileChatMd.js';
+import type { TFileChatMessageCompound } from '../src/fileChatMd.js';
 import { ECommonPropertyKind } from '../src/commonMd.js';
 
 // Round-trip через ТЕКСТ (coreMd.serialize → coreMd.parse), а не напрямую
@@ -292,6 +293,12 @@ describe('fileChatMdParse: ошибки', () => {
     }
   });
 
+  it('fd-reply с | или ^ в имени файла (разделители Obsidian-ссылки) отклоняется', () => {
+    for (const val of ['[[chat.md|alias#QUESTION 2.1]]', '[[chat.md^block#QUESTION 2.1]]']) {
+      expect(() => fileChatMd.parse(coreMd.parse(`# MESSAGE 1\n[fd-reply:: ${val}]\n\nx`))).toThrow(/недопустимое имя файла/);
+    }
+  });
+
   it('fd-reply с тремя уровнями номера (i3 убран)', () => {
     expect(() => fileChatMd.parse(coreMd.parse('# MESSAGE 1\n[fd-reply:: [[#QUESTION 1.2.3]]]'))).toThrow(/двухуровневым X\.Y/);
   });
@@ -454,6 +461,23 @@ describe('fileChatMdSerialize', () => {
     const parsed = fileChatMd.parse(coreMd.parse('# MESSAGE 3\n[fd-reply:: [[chat.md#QUESTION 2.1]]]\n\nвсе норм'));
     const core = fileChatMd.serialize(parsed);
     expect(core.chapterList[0].propertyList[0]).toEqual({ kind: 'fd-reply', val: '[[chat.md#QUESTION 2.1]]' });
+  });
+
+  it('serialize отклоняет | или ^ в имени файла fd-reply', () => {
+    for (const file of ['chat.md|alias', 'chat.md^block']) {
+      const fd = {
+        messageList: [
+          { idx: { i1: 1 }, title: 'MESSAGE', propList: [{ kind: EChatPropertyKind.fdReply, idx: { i1: 2, i2: 1 }, title: 'QUESTION', file }], text: 'x' },
+        ],
+      };
+      expect(() => fileChatMd.serialize(fd as never)).toThrow(/недопустимое имя файла/);
+    }
+  });
+
+  it('тип: составное сообщение не принимает text (text?: never)', () => {
+    // @ts-expect-error составное сообщение не имеет text (текст — в itemList)
+    const bad: TFileChatMessageCompound = { idx: { i1: 1 }, title: 'MESSAGE', propList: [], itemList: [{ idx: { i1: 1, i2: 1 }, title: 'QUESTION', propList: [], text: 'q' }], text: 'не должно компилироваться' };
+    expect(bad).toBeDefined();
   });
 
   it('serialize идемпотентен (double round-trip)', () => {

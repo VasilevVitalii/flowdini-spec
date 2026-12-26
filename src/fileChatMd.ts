@@ -74,7 +74,8 @@ export type TFileChatMessageCompound = {
     idx: { i1: number },
     title: 'MESSAGE',
     propList: TFileChatPropertyMessageCompound[],
-    itemList: [TFileChatMessageCompoundItem, ...TFileChatMessageCompoundItem[]]
+    itemList: [TFileChatMessageCompoundItem, ...TFileChatMessageCompoundItem[]],
+    text?: never // составное сообщение не имеет text (текст — в itemList)
 }
 
 export type TFileChatMessageReply = {
@@ -297,7 +298,8 @@ function parseReply(val: string): { idx: { i1: number; i2: number }; file?: stri
     if (parts.some((n) => !Number.isSafeInteger(n) || n < 1)) {
         throw new Error(`fileChatMd: ссылка fd-reply "${val}" — номер должен быть целым и >= 1`);
     }
-    if (file !== "" && (file.includes("[") || file.includes("]") || file.includes("\n") || file.includes("\r") || file.includes("\u2028") || file.includes("\u2029"))) {
+    // `|` (алиас) и `^` (блок-ссылка) — разделители Obsidian-ссылки: в имени файла недопустимы.
+    if (file !== "" && (file.includes("[") || file.includes("]") || file.includes("|") || file.includes("^") || file.includes("\n") || file.includes("\r") || file.includes("\u2028") || file.includes("\u2029"))) {
         throw new Error(`fileChatMd: ссылка fd-reply "${val}" — недопустимое имя файла "${file}"`);
     }
     const out: { idx: { i1: number; i2: number }; file?: string; title: 'QUESTION' | 'REVIEW' } = { idx: { i1: parts[0], i2: parts[1] }, title };
@@ -357,7 +359,7 @@ function serializeProperty(p: TAnyFileChatProperty): TCoreMdProperty {
         case ECommonPropertyKind.fdTo:
             return serializeCommonProperty(p);
         case EChatPropertyKind.fdReply: {
-            if (p.file !== undefined && (p.file === "" || p.file.trim() !== p.file || p.file.includes("#") || p.file.includes("[") || p.file.includes("]") || p.file.includes("\n") || p.file.includes("\r") || p.file.includes("\u2028") || p.file.includes("\u2029"))) {
+            if (p.file !== undefined && (p.file === "" || p.file.trim() !== p.file || p.file.includes("#") || p.file.includes("[") || p.file.includes("]") || p.file.includes("|") || p.file.includes("^") || p.file.includes("\n") || p.file.includes("\r") || p.file.includes("\u2028") || p.file.includes("\u2029"))) {
                 throw new Error(`fileChatMd: fd-reply — недопустимое имя файла "${p.file}"`);
             }
             return { kind: p.kind, val: serializeReply(p) };
