@@ -80,6 +80,16 @@ describe('coreMdParse', () => {
     expect(parsed.chapterList[0].text).toBe('\n[[b#D 1]]');
   });
 
+  it('незакрытая скобка в свойстве (:: внутри) — ошибка, не молчаливый текст', () => {
+    expect(() => coreMd.parse('# A 1\n[fd-reply:: [[b#D 1]')).toThrow(/незакрытая скобка в свойстве/);
+  });
+
+  it('незакрытая скобка без :: — обычный текст, не ошибка', () => {
+    const parsed = coreMd.parse('# A 1\n\n[foo bar');
+    expect(parsed.chapterList[0].propertyList).toEqual([]);
+    expect(parsed.chapterList[0].text).toBe('\n[foo bar');
+  });
+
   it('уровень 3+ без L1/L2 — преамбула (текст)', () => {
     const parsed = coreMd.parse('#### A 1');
     expect(parsed.chapterList).toHaveLength(0);

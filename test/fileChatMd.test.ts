@@ -103,6 +103,11 @@ describe('fileChatMdParse: ответ (reply)', () => {
     });
   });
 
+  it('reply с незакрытой скобкой свойства — ошибка, не молчаливый текст', () => {
+    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]\n\nвсе норм';
+    expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/незакрытая скобка в свойстве/);
+  });
+
   it('legacy-форма <TITLE X.Y.> отклоняется', () => {
     const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: <QUESTION 2.1.>]\n\nвсе норм';
     expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/некорректная ссылка/);

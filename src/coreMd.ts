@@ -89,6 +89,8 @@ const INVALID_KIND_CHARS = /[:\[\]\r\n\u2028\u2029]/;
  * не состоит целиком из полей: пустая, обычный текст, `[[...]]`, либо `kind`
  * с `:`/скобками/переводом строки (такое поле — не свойство, а текст).
  * Несколько полей в одной строке допустимы.
+ * Бросает, если строка начинается с `[` и внутри есть `::`, но скобка не
+ * закрыта — битая запись свойства (молча терять метаданные нельзя).
  */
 function parsePropertyLine(line: string): TCoreMdProperty[] | null {
     const props: TCoreMdProperty[] = [];
@@ -113,7 +115,15 @@ function parsePropertyLine(line: string): TCoreMdProperty[] | null {
                 }
             }
         }
-        if (depth !== 0) return null;
+        if (depth !== 0) {
+            // `[` без закрывающей скобки. Если внутри есть `::` — это битая запись
+            // свойства (напр. `[fd-reply:: [[#QUESTION 2.1]`): бросаем, а не молча
+            // превращаем в текст. Без `::` — обычный текст, остаётся текстом.
+            if (line.slice(i + 1, j).includes("::")) {
+                throw new Error(`coreMd: незакрытая скобка в свойстве: ${JSON.stringify(line)}`);
+            }
+            return null;
+        }
         const inner = line.slice(i + 1, j - 1);
         const sep = inner.indexOf("::");
         if (sep < 0) return null; // `[[link]]` без `::` — не свойство
