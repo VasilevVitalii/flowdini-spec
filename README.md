@@ -6,7 +6,7 @@
 
 - `coreMd` — синтаксический парсер/сериализатор markdown-главы (нормализованный, идемпотентный round-trip, не байт-в-байт). Текстовые примитивы (`trimBody`, `renderChapterAsText`, `validateText`, `assertPositiveIndex`) — внутренние, из пакета не экспортируются.
 - `commonMd` — общие доменные свойства `fd-createdAt` / `fd-from` / `fd-to` + блок версии `# ISSUE N` (актуальная версия — последний блок; консистентность нумерации обеспечивает `flowdini-engine`). Валидаторы (`validateRole`, `validateScalar`) — внутренние, из пакета не экспортируются.
-- `fileChatMd` — доменная семантика чата задачи: `MESSAGE X` / `QUESTION X.Y` / `REVIEW X.Y`, свойства `fd-reply` / `fd-stage` / `fd-stage-request` / `fd-placeholder`.
+- `fileChatMd` — доменная семантика чата задачи: `MESSAGE X` / `QUESTION X.Y` / `REVIEW X.Y`, свойства `fd-reply` / `fd-stage` / `fd-stage-request` / `fd-placeholder` / `fd-draft`.
 - `fileIssueAppMd` — нотация `issue-app.md` (техТЗ): версии `# ISSUE N` со списком `## OBJECT N` (`fd-obj-action` / `fd-obj-kind` / `fd-obj`), тело секции — непрозрачное.
 - `fileIssueDomMd` — нотация `issue-dom.md` (бизТЗ): версии `# ISSUE N` со свободным телом (без фиксированных L2).
 - `DirFd` — сырой доступ к `.md`-файлам каталога задачи (список / чтение / запись).

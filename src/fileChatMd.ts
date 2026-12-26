@@ -13,7 +13,7 @@ import {
  * Доменная семантика `chat.md` — чат задачи (переписка агентов). Поверх `coreMd`
  * (синтаксис) и `commonMd` (общие метаданные `fd-createdAt`/`fd-from`/`fd-to`).
  * Специфичные свойства чата — `fd-reply` / `fd-stage` / `fd-stage-request` /
- * `fd-placeholder` — только здесь.
+ * `fd-placeholder` / `fd-draft` — только здесь.
  */
 
 export enum EChatStage {
@@ -32,7 +32,8 @@ export enum EChatPropertyKind {
     fdReply = 'fd-reply',
     fdStageRequest = 'fd-stage-request',
     fdStage = 'fd-stage',
-    fdPlaceholder = 'fd-placeholder'
+    fdPlaceholder = 'fd-placeholder',
+    fdDraft = 'fd-draft'
 }
 
 /**
@@ -51,9 +52,10 @@ export type TFileChatPropertyReply = { kind: EChatPropertyKind.fdReply, idx: { i
 export type TFileChatPropertyStageRequest = { kind: EChatPropertyKind.fdStageRequest, stage: Exclude<EChatStage, EChatStage.crash> }
 export type TFileChatPropertyStage = { kind: EChatPropertyKind.fdStage, stage: EChatStage }
 export type TFileChatPropertyPlaceholder = { kind: EChatPropertyKind.fdPlaceholder, val: 'true' }
+export type TFileChatPropertyDraft = { kind: EChatPropertyKind.fdDraft, val: 'true' }
 
 export type TFileChatPropertyMessageText = TCommonPropertyCreatedAt | TCommonPropertyFrom | TCommonPropertyTo | TFileChatPropertyStage
-export type TFileChatPropertyMessageCompound = TCommonPropertyCreatedAt | TCommonPropertyFrom | TFileChatPropertyStageRequest
+export type TFileChatPropertyMessageCompound = TCommonPropertyCreatedAt | TCommonPropertyFrom | TFileChatPropertyStageRequest | TFileChatPropertyDraft
 export type TFileChatPropertyMessageCompoundItem = TCommonPropertyTo
 
 export type TFileChatMessageText = {
@@ -109,7 +111,8 @@ type TAnyFileChatProperty =
     | TFileChatPropertyReply
     | TFileChatPropertyStageRequest
     | TFileChatPropertyStage
-    | TFileChatPropertyPlaceholder;
+    | TFileChatPropertyPlaceholder
+    | TFileChatPropertyDraft;
 
 // Граница этапов (states.md): fd-stage-request — только на составном (вопросы),
 // fd-stage — только на простом (коммит); на одном сообщении оба не бывают.
@@ -125,6 +128,7 @@ const COMPOUND_KINDS: ReadonlySet<TFileChatPropertyMessageCompound['kind']> = ne
     ECommonPropertyKind.fdCreatedAt,
     ECommonPropertyKind.fdFrom,
     EChatPropertyKind.fdStageRequest,
+    EChatPropertyKind.fdDraft,
 ]);
 const ITEM_KINDS: ReadonlySet<TCommonPropertyTo['kind']> = new Set([ECommonPropertyKind.fdTo]);
 const REPLY_KINDS: ReadonlySet<TFileChatMessageReply['propList'][number]['kind']> = new Set([
@@ -134,13 +138,14 @@ const REPLY_KINDS: ReadonlySet<TFileChatMessageReply['propList'][number]['kind']
 ]);
 
 // Канонический порядок свойств (детерминированный round-trip): метаданные →
-// роли → адресат → fd-reply → смена этапа → fd-placeholder последним.
+// роли → адресат → fd-reply → смена этапа → fd-draft → fd-placeholder последним.
 const PROPERTY_ORDER: (ECommonPropertyKind | EChatPropertyKind)[] = [
     ECommonPropertyKind.fdCreatedAt,
     ECommonPropertyKind.fdFrom,
     ECommonPropertyKind.fdTo,
     EChatPropertyKind.fdReply,
     EChatPropertyKind.fdStageRequest,
+    EChatPropertyKind.fdDraft,
     EChatPropertyKind.fdStage,
     EChatPropertyKind.fdPlaceholder,
 ];
@@ -347,6 +352,11 @@ function parseProperty(p: TCoreMdProperty): TAnyFileChatProperty {
                 throw new Error(`fileChatMd: fd-placeholder допускает только значение "true", получено "${p.val}"`);
             }
             return { kind: EChatPropertyKind.fdPlaceholder, val: "true" as const };
+        case EChatPropertyKind.fdDraft:
+            if (p.val !== "true") {
+                throw new Error(`fileChatMd: fd-draft допускает только значение "true", получено "${p.val}"`);
+            }
+            return { kind: EChatPropertyKind.fdDraft, val: "true" as const };
         default:
             throw new Error(`fileChatMd: неизвестное свойство "[${p.kind}:: ...]"`);
     }
@@ -376,6 +386,11 @@ function serializeProperty(p: TAnyFileChatProperty): TCoreMdProperty {
         case EChatPropertyKind.fdPlaceholder:
             if (p.val !== "true") {
                 throw new Error(`fileChatMd: fd-placeholder допускает только значение "true", получено "${p.val}"`);
+            }
+            return { kind: p.kind, val: "true" as const };
+        case EChatPropertyKind.fdDraft:
+            if (p.val !== "true") {
+                throw new Error(`fileChatMd: fd-draft допускает только значение "true", получено "${p.val}"`);
             }
             return { kind: p.kind, val: "true" as const };
     }

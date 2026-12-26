@@ -207,6 +207,62 @@ describe('fileChatMdParse: fd-placeholder (ответ-заглушка)', () => 
   });
 });
 
+describe('fileChatMdParse: fd-draft (черновик составного сообщения)', () => {
+  it('compound с fd-draft парсится как свойство составного сообщения', () => {
+    const md = [
+      '# MESSAGE 2',
+      '[fd-createdAt:: 2026-12-17T23:01:03Z][fd-from:: HUMAN.ANALYST][fd-stage-request:: AUDIT][fd-draft:: true]',
+      '',
+      '## QUESTION 2.1',
+      '[fd-to:: AI.ANALYST]',
+      '',
+      '',
+      '## QUESTION 2.2',
+      '[fd-to:: AI.ANALYST]',
+      '',
+      '',
+    ].join('\n');
+    const parsed = fileChatMd.parse(coreMd.parse(md));
+    const msg = parsed.messageList[0] as TFileChatMessageCompound;
+    expect(msg.propList).toEqual([
+      { kind: ECommonPropertyKind.fdCreatedAt, ts: new Date('2026-12-17T23:01:03Z') },
+      { kind: ECommonPropertyKind.fdFrom, role: 'HUMAN.ANALYST' },
+      { kind: EChatPropertyKind.fdStageRequest, stage: 'AUDIT' },
+      { kind: EChatPropertyKind.fdDraft, val: 'true' },
+    ]);
+  });
+
+  it('fd-draft сериализуется после fd-stage-request и переживает round-trip', () => {
+    const md = [
+      '# MESSAGE 2',
+      '[fd-from:: HUMAN.ANALYST][fd-stage-request:: AUDIT][fd-draft:: true]',
+      '',
+      '## QUESTION 2.1',
+      '[fd-to:: AI.ANALYST]',
+      '',
+      '',
+    ].join('\n');
+    const once = fileChatMd.serialize(fileChatMd.parse(coreMd.parse(md)));
+    expect(coreMd.serialize(once)).toContain('[fd-stage-request:: AUDIT][fd-draft:: true]');
+    expect(viaText(once)).toEqual(once);
+  });
+
+  it('fd-draft с неверным значением отклоняется', () => {
+    const md = '# MESSAGE 2\n[fd-stage-request:: AUDIT][fd-draft:: false]\n\n## QUESTION 2.1\n[fd-to:: X]\n\nq';
+    expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/допускает только значение "true"/);
+  });
+
+  it('fd-draft недопустим на реплике (item)', () => {
+    const md = '# MESSAGE 2\n[fd-stage-request:: AUDIT]\n\n## QUESTION 2.1\n[fd-to:: X][fd-draft:: true]\n\nq';
+    expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/недопустимо/);
+  });
+
+  it('fd-draft недопустим на простом сообщении', () => {
+    const md = '# MESSAGE 1\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-draft:: true]\n\nтекст';
+    expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/недопустимо/);
+  });
+});
+
 describe('fileChatMdParse: ошибки', () => {
   it('известный заголовок без нумерации', () => {
     expect(() => fileChatMd.parse(coreMd.parse('# MESSAGE'))).toThrow(/без нумерации/);
