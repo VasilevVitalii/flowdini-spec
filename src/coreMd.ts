@@ -89,18 +89,27 @@ const INVALID_KIND_CHARS = /[:\[\]\r\n\u2028\u2029]/;
  * не состоит целиком из полей: пустая, обычный текст, `[[...]]`, либо `kind`
  * с `:`/скобками/переводом строки (такое поле — не свойство, а текст).
  * Несколько полей в одной строке допустимы.
- * Бросает, если строка начинается с `[` и внутри есть `::`, но скобка не
- * закрыта — битая запись свойства (молча терять метаданные нельзя).
+ * Бросает в двух случаях — молча терять уже разобранные метаданные нельзя:
+ *  1) строка начинается с `[`, внутри есть `::`, но скобка не закрыта —
+ *     «незакрытая скобка в свойстве»;
+ *  2) после валидного поля идёт не-свойство (лишний символ, `[[...]]` без
+ *     `::`, битое поле) — «…после свойства», иначе вся строка молча ушла бы
+ *     в текст.
  */
 function parsePropertyLine(line: string): TCoreMdProperty[] | null {
     const props: TCoreMdProperty[] = [];
     let i = 0;
     const n = line.length;
     let sawField = false;
+    // После первого валидного поля остальная строка обязана быть полями.
+    const bail = (why: string): null => {
+        if (sawField) throw new Error(`coreMd: ${why}: ${JSON.stringify(line)}`);
+        return null;
+    };
     while (i < n) {
         while (i < n && (line[i] === " " || line[i] === "\t")) i++;
         if (i >= n) break;
-        if (line[i] !== "[") return null;
+        if (line[i] !== "[") return bail("лишний символ после свойства");
         // Поле `[kind:: val]` с балансом скобок: `[[...]]` в значении не обрывают поле.
         let depth = 0;
         let j = i;
@@ -122,16 +131,16 @@ function parsePropertyLine(line: string): TCoreMdProperty[] | null {
             if (line.slice(i + 1, j).includes("::")) {
                 throw new Error(`coreMd: незакрытая скобка в свойстве: ${JSON.stringify(line)}`);
             }
-            return null;
+            return bail("не-свойство после свойства");
         }
         const inner = line.slice(i + 1, j - 1);
         const sep = inner.indexOf("::");
-        if (sep < 0) return null; // `[[link]]` без `::` — не свойство
+        if (sep < 0) return bail("не-свойство после свойства"); // `[[link]]` без `::` — не свойство
         const kindRaw = inner.slice(0, sep);
         const valRaw = inner.slice(sep + 2);
         // Симметрия с serialize: разделители строк/`:`/скобки в kind, разделители строк в val — не свойство, а текст.
-        if (kindRaw.trim() === "" || INVALID_KIND_CHARS.test(kindRaw)) return null;
-        if (/[\r\n\u2028\u2029]/.test(valRaw)) return null;
+        if (kindRaw.trim() === "" || INVALID_KIND_CHARS.test(kindRaw)) return bail("битое поле после свойства");
+        if (/[\r\n\u2028\u2029]/.test(valRaw)) return bail("перевод строки в свойстве после свойства");
         props.push({ kind: kindRaw.trim(), val: valRaw.trim() });
         sawField = true;
         i = j;
@@ -282,10 +291,10 @@ function hasBalancedBrackets(s: string): boolean {
 }
 
 /**
- * Тело/преамбула не должны содержать битое свойство — строку `[kind:: …` с
- * незакрытой скобкой в позиции свойств (сразу после заголовка L1/L2 вне fence),
- * иначе serialize выдаёт документ, который собственный parse не прочитает:
- * при чтении parsePropertyLine бросит «незакрытая скобка в свойстве».
+ * Тело/преамбула не должны содержать битое свойство — строку, которую
+ * parsePropertyLine отклонит броском (незакрытая скобка с `::` либо не-свойство
+ * после валидного поля) в позиции свойств (сразу после заголовка L1/L2 вне
+ * fence), иначе serialize выдаёт документ, который собственный parse не прочитает.
  * Проверяет ровно те строки, которые parse прочитает как свойства: подряд
  * идущие после заголовка L1/L2 вне fence, пока идут поля. `firstLineInProps`
  * задаёт, стоит ли первая строка текста в позиции свойств (для тела главы —
@@ -306,8 +315,9 @@ function assertNoBrokenProperty(text: string, eol: string, ctx: string, firstLin
         if (inProps) {
             try {
                 if (parsePropertyLine(line) === null) inProps = false;
-            } catch {
-                throw new Error(`coreMd: ${ctx} содержит незакрытую скобку в свойстве — документ не переживёт round-trip`);
+            } catch (err) {
+                const reason = err instanceof Error ? err.message.replace(/^coreMd: /, "") : "битое свойство";
+                throw new Error(`coreMd: ${ctx} содержит битое свойство (${reason}) — документ не переживёт round-trip`);
             }
         }
     }

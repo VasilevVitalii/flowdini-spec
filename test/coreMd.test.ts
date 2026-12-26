@@ -90,6 +90,23 @@ describe('coreMdParse', () => {
     expect(parsed.chapterList[0].text).toBe('\n[foo bar');
   });
 
+  it('лишний символ после валидного свойства — ошибка, не молчаливый текст', () => {
+    expect(() => coreMd.parse('# A 1\n[fd-reply:: [[#QUESTION 2.1]]]]')).toThrow(/лишний символ после свойства/);
+  });
+
+  it('хвост-текст после валидного свойства — ошибка, не молчаливый текст', () => {
+    expect(() => coreMd.parse('# A 1\n[fd-to:: AI.CODER] текст')).toThrow(/лишний символ после свойства/);
+  });
+
+  it('[[link]] без :: после валидного свойства — ошибка', () => {
+    expect(() => coreMd.parse('# A 1\n[fd-to:: AI.CODER] [[b#D 1]]')).toThrow(/не-свойство после свойства/);
+  });
+
+  it('валидное свойство со вложенным [[link]] в значении — ок (контроль)', () => {
+    const parsed = coreMd.parse('# A 1\n[fd-reply:: [[#QUESTION 2.1]]]');
+    expect(parsed.chapterList[0].propertyList).toEqual([{ kind: 'fd-reply', val: '[[#QUESTION 2.1]]' }]);
+  });
+
   it('уровень 3+ без L1/L2 — преамбула (текст)', () => {
     const parsed = coreMd.parse('#### A 1');
     expect(parsed.chapterList).toHaveLength(0);
@@ -258,12 +275,12 @@ describe('coreMdSerialize: валидация входа (не выдаёт до
 
   it('битое свойство после заголовка L2 в тексте отклоняется (round-trip)', () => {
     const t = { chapterList: [ch(1, 'A', { text: 'Итог\n## Заметка\n[см. std::vector' })] };
-    expect(() => coreMd.serialize(t)).toThrow(/незакрытую скобку в свойстве/);
+    expect(() => coreMd.serialize(t)).toThrow(/незакрытая скобка в свойстве/);
   });
 
   it('битое свойство после заголовка в преамбуле отклоняется (round-trip)', () => {
     const t = { startText: '## Заметка\n[см. std::vector', chapterList: [ch(1, 'A')] };
-    expect(() => coreMd.serialize(t)).toThrow(/незакрытую скобку в свойстве/);
+    expect(() => coreMd.serialize(t)).toThrow(/незакрытая скобка в свойстве/);
   });
 
   it('битое свойство внутри fence — текст, не отклоняется (round-trip)', () => {
@@ -276,6 +293,11 @@ describe('coreMdSerialize: валидация входа (не выдаёт до
     const text = '### Назначение\n[см. std::vector';
     const t = { chapterList: [ch(1, 'A', { text })] };
     expect(coreMd.parse(coreMd.serialize(t)).chapterList[0].text).toBe(text);
+  });
+
+  it('лишний символ после свойства в тексте отклоняется на записи (round-trip)', () => {
+    const t = { chapterList: [ch(1, 'A', { text: 'Итог\n## Заметка\n[fd-reply:: [[#QUESTION 2.1]]]]' })] };
+    expect(() => coreMd.serialize(t)).toThrow(/лишний символ после свойства/);
   });
 
   it('уровень 3 (ниже L2) отклоняется на записи', () => {
