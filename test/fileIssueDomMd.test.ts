@@ -93,6 +93,35 @@ describe('fileIssueDomMd.parse', () => {
         const md = '# ISSUE 1\n[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER][fd-obj-action:: create]';
         expect(() => fileIssueDomMd.parse(coreMd.parse(md))).toThrow(/неизвестное/);
     });
+
+    it('отклоняет известный L2 ISSUE без нумерации в теле', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            'первая версия',
+            '',
+            '## ISSUE',
+            'Текст.',
+        ].join('\n');
+        expect(() => fileIssueDomMd.parse(coreMd.parse(md))).toThrow(/известный тип без нумерации/);
+    });
+
+    it('отклоняет вложенный ## ISSUE без нумерации под неизвестной L1 после ISSUE', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            'первая версия',
+            '',
+            '# Примечание',
+            'заметка',
+            '',
+            '## ISSUE',
+            'Текст.',
+        ].join('\n');
+        expect(() => fileIssueDomMd.parse(coreMd.parse(md))).toThrow(/известный тип без нумерации/);
+    });
 });
 
 describe('serialize-валидация (dom)', () => {
@@ -108,6 +137,20 @@ describe('serialize-валидация (dom)', () => {
             ],
         };
         expect(() => fileIssueDomMd.serialize(dom)).toThrow(/round-trip/);
+    });
+
+    it('dom: отклоняет известный L2 ISSUE без нумерации в теле', () => {
+        const dom = {
+            issueList: [
+                {
+                    idx: { i1: 1 },
+                    title: 'ISSUE' as const,
+                    propList: props('2026-12-20T18:23:13Z'),
+                    text: 'первая версия\n## ISSUE\nТекст.',
+                },
+            ],
+        };
+        expect(() => fileIssueDomMd.serialize(dom)).toThrow(/известный тип без нумерации/);
     });
 });
 
@@ -145,6 +188,22 @@ describe('регрессии ревью (dom, P1)', () => {
         };
         const out = coreMd.serialize(fileIssueDomMd.serialize(dom));
         expect(fileIssueDomMd.parse(coreMd.parse(out)).issueList[0].text).toBe('текст\n# Примечание\nхвост');
+    });
+
+    it('известный L2 ISSUE с номером склеивается в тело — round-trip', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            'первая версия',
+            '',
+            '## ISSUE 7',
+            'вложенная ссылка',
+        ].join('\n');
+        const parsed = fileIssueDomMd.parse(coreMd.parse(md));
+        expect(parsed.issueList[0].text).toContain('## ISSUE 7');
+        const out = coreMd.serialize(fileIssueDomMd.serialize(parsed));
+        expect(fileIssueDomMd.parse(coreMd.parse(out)).issueList[0].text).toContain('## ISSUE 7');
     });
 
     it('serialize отклоняет ISSUE-заголовок в преамбуле', () => {

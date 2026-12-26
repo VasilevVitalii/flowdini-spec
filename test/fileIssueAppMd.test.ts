@@ -212,6 +212,37 @@ describe('fileIssueAppMd.parse', () => {
     it('отклоняет заголовок ISSUE без номера', () => {
         expect(() => fileIssueAppMd.parse(coreMd.parse('# ISSUE'))).toThrow(/без нумерации/);
     });
+
+    it('отклоняет известный L2 ISSUE без нумерации внутри OBJECT', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            '## OBJECT 1',
+            '[fd-obj-action:: create][fd-obj-kind:: view][fd-obj:: dbo.v1]',
+            '',
+            '## ISSUE',
+            'Текст.',
+        ].join('\n');
+        expect(() => fileIssueAppMd.parse(coreMd.parse(md))).toThrow(/известный тип без нумерации/);
+    });
+
+    it('отклоняет вложенный ## ISSUE без нумерации под неизвестной L1 после ISSUE', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            '## OBJECT 1',
+            '[fd-obj-action:: create][fd-obj-kind:: view][fd-obj:: dbo.v1]',
+            '',
+            '# Примечание',
+            'заметка',
+            '',
+            '## ISSUE',
+            'Текст.',
+        ].join('\n');
+        expect(() => fileIssueAppMd.parse(coreMd.parse(md))).toThrow(/известный тип без нумерации/);
+    });
 });
 
 describe('serialize-валидация (app)', () => {
@@ -234,6 +265,27 @@ describe('serialize-валидация (app)', () => {
             ],
         };
         expect(() => fileIssueAppMd.serialize(app)).toThrow(/OBJECT-заголовок/);
+    });
+
+    it('app: отклоняет известный L2 ISSUE без нумерации в теле OBJECT', () => {
+        const app: TFileIssueApp = {
+            issueList: [
+                {
+                    idx: { i1: 1 },
+                    title: 'ISSUE' as const,
+                    propList: props('2026-12-20T18:23:13Z'),
+                    objectList: [
+                        {
+                            idx: { i1: 1 },
+                            title: 'OBJECT' as const,
+                            propList: objProps(EIssueObjAction.create),
+                            text: '### Назначение\nтекст\n## ISSUE\nТекст.',
+                        },
+                    ],
+                },
+            ],
+        };
+        expect(() => fileIssueAppMd.serialize(app)).toThrow(/известный тип без нумерации/);
     });
 
     it('app: не-OBJECT L2 внутри тела OBJECT переживает round-trip', () => {
@@ -374,6 +426,26 @@ describe('регрессии ревью (app, P1)', () => {
         expect(parsed.issueList[0].objectList[0].text).toContain('## Примечание');
         const out = coreMd.serialize(fileIssueAppMd.serialize(parsed));
         expect(fileIssueAppMd.parse(coreMd.parse(out)).issueList[0].objectList[0].text).toContain('## Примечание');
+    });
+
+    it('известный L2 ISSUE с номером склеивается в текст OBJECT — round-trip', () => {
+        const md = [
+            '# ISSUE 1',
+            '[fd-createdAt:: 2026-12-20T18:23:13Z][fd-from:: AI.ANALYST][fd-to:: AI.CODER]',
+            '',
+            '## OBJECT 1',
+            '[fd-obj-action:: create][fd-obj-kind:: view][fd-obj:: dbo.v1]',
+            '',
+            '### Назначение',
+            'текст',
+            '',
+            '## ISSUE 3',
+            'вложенная ссылка',
+        ].join('\n');
+        const parsed = fileIssueAppMd.parse(coreMd.parse(md));
+        expect(parsed.issueList[0].objectList[0].text).toContain('## ISSUE 3');
+        const out = coreMd.serialize(fileIssueAppMd.serialize(parsed));
+        expect(fileIssueAppMd.parse(coreMd.parse(out)).issueList[0].objectList[0].text).toContain('## ISSUE 3');
     });
 
     it('неизвестный L1 после ISSUE склеивается в текст последнего OBJECT — round-trip', () => {

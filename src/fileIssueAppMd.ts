@@ -3,6 +3,8 @@ import { assertEolCompatible, assertPositiveIndex, renderChapterAsText, trimBody
 import {
     assertIssueProps,
     assertNoIssueHeading,
+    assertNoMalformedIssueHeading,
+    assertNoMalformedIssueHeadingInChapter,
     forEachHeadingLine,
     issueHeading,
     parseIssueProps,
@@ -176,6 +178,8 @@ function parseObjects(chapters: TCoreMdChapter[], eol: string): [TFileIssueAppOb
     for (const item of chapters) {
         const rec = recognizeObjectHeading(item.title);
         if (rec === null) {
+            // Известный титул без нумерации (`## ISSUE`) — ошибка формата, не текст.
+            recognizeIssueHeading(item.title);
             // Неизвестный L2 внутри ISSUE — часть текста последнего OBJECT (решение №2).
             if (objects.length === 0) {
                 throw new Error(`fileIssueAppMd: ISSUE-блок должен начинаться с OBJECT (глава "${item.title}" недопустима до первого OBJECT)`);
@@ -216,6 +220,7 @@ function issueAppParse(source: TCoreMd): TFileIssueApp {
                     throw new Error(`fileIssueAppMd: ISSUE-блок не должен иметь текста/главы "${ch.title}" (нет OBJECT для склейки)`);
                 }
                 assertNoObjectChapter(ch, "глава после ISSUE");
+                assertNoMalformedIssueHeadingInChapter(ch);
                 lastObj.text += (lastObj.text !== "" ? eol : "") + rendered;
             }
             continue;
@@ -264,6 +269,7 @@ function serializeObject(obj: TFileIssueAppObject, allowLevel1: boolean, closeEo
         // последнем OBJECT своего ISSUE (иначе заголовок уровня 1 увёл бы следующие OBJECT).
         validateText(body, eol, allowLevel1 ? 1 : 2, "тело OBJECT");
         assertNoIssueHeading(body, eol, "тело OBJECT", 2);
+        assertNoMalformedIssueHeading(body, eol, "тело OBJECT");
         assertNoObjectHeading(body, eol, "тело OBJECT");
     }
     chapter.text = eol + body + eol + (closeEol ? eol : "");

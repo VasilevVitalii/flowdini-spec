@@ -3,6 +3,8 @@ import { assertEolCompatible, renderChapterAsText, trimBody, validateText } from
 import {
     assertIssueProps,
     assertNoIssueHeading,
+    assertNoMalformedIssueHeading,
+    assertNoMalformedIssueHeadingInChapter,
     issueHeading,
     parseIssueProps,
     recognizeIssueHeading,
@@ -39,6 +41,8 @@ export const fileIssueDomMd = {
 function bodyText(ch: TCoreMdChapter, eol: string): string {
     let text = ch.text ?? "";
     for (const sub of ch.chapterList) {
+        // Известный титул без нумерации (`## ISSUE`) — ошибка формата, не текст.
+        recognizeIssueHeading(sub.title);
         text += (text !== "" ? eol : "") + renderChapterAsText(sub, eol);
     }
     return text;
@@ -56,6 +60,7 @@ function issueDomParse(source: TCoreMd): TFileIssueDom {
             if (out.issueList.length === 0) {
                 startRaw = (startRaw !== undefined && startRaw !== "" ? startRaw + eol : "") + rendered;
             } else {
+                assertNoMalformedIssueHeadingInChapter(ch);
                 const last = out.issueList[out.issueList.length - 1];
                 last.text += (last.text !== "" ? eol : "") + rendered;
             }
@@ -91,6 +96,7 @@ function serializeIssue(issue: TFileIssueDomIssue, isLast: boolean, eol: string)
     if (body !== "") {
         validateText(body, eol, 1, "тело ISSUE");
         assertNoIssueHeading(body, eol, "тело ISSUE", 2);
+        assertNoMalformedIssueHeading(body, eol, "тело ISSUE");
     }
     chapter.text = eol + body + eol + (isLast ? eol : "");
     return chapter;

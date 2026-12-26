@@ -1,4 +1,4 @@
-import type { TCoreMdProperty } from "./coreMd.js";
+import type { TCoreMdChapter, TCoreMdProperty } from "./coreMd.js";
 import { assertPositiveIndex, HEADING_RE, isClosingFence, openFence } from "./coreMd.js";
 
 /**
@@ -168,6 +168,35 @@ export function assertNoIssueHeading(text: string, eol: string, ctx: string, min
             throw new Error(`commonMd: ${ctx} содержит ISSUE-заголовок "${title}" — документ не переживёт round-trip`);
         }
     });
+}
+
+/**
+ * Известный ISSUE-титул без корректной нумерации на L1/L2 — ошибка формата
+ * (канон: «известное начало без нумерации»), даже если заголовок станет
+ * вложенным текстом, а не структурной границей. Корректно пронумерованный
+ * `## ISSUE N` — валидный вложенный текст, не бросает. Ниже L2 — инертный
+ * текст, не проверяется. В отличие от `assertNoIssueHeading` (round-trip),
+ * это каноническая проверка, независимая от структурной границы.
+ */
+export function assertNoMalformedIssueHeading(text: string, eol: string, ctx: string): void {
+    forEachHeadingLine(text, eol, (level, title) => {
+        if (level > 2) return;
+        try {
+            recognizeIssueHeading(title);
+        } catch (err) {
+            throw new Error(`commonMd: ${ctx}: ${(err as Error).message.replace(/^commonMd: /, "")}`);
+        }
+    });
+}
+
+/**
+ * Рекурсивно отклоняет известный ISSUE-титул без нумерации в главе и её
+ * вложенных главах. Нужен на пути склейки неизвестной L1-главы в текст: там
+ * вложенный `## ISSUE` без номера не должен молча уходить в текст (канон).
+ */
+export function assertNoMalformedIssueHeadingInChapter(ch: TCoreMdChapter): void {
+    recognizeIssueHeading(ch.title);
+    for (const sub of ch.chapterList) assertNoMalformedIssueHeadingInChapter(sub);
 }
 
 export function parseIssueProps(propertyList: TCoreMdProperty[]): TIssueProps {
