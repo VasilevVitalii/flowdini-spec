@@ -9,6 +9,7 @@ import type {
     TIssueProps,
 } from '../src/commonMd.js';
 import type {
+    TFileIssueApp,
     TFileIssueAppPropertyObjAction,
     TFileIssueAppPropertyObjKind,
     TFileIssueAppPropertyObj,
@@ -215,7 +216,7 @@ describe('fileIssueAppMd.parse', () => {
 
 describe('serialize-валидация (app)', () => {
     it('app: отклоняет OBJECT-заголовок (L2) внутри тела OBJECT', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -236,7 +237,7 @@ describe('serialize-валидация (app)', () => {
     });
 
     it('app: не-OBJECT L2 внутри тела OBJECT переживает round-trip', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -289,7 +290,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('сохраняет отступ первой строки тела OBJECT', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -328,23 +329,23 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет ISSUE-заголовок в преамбуле', () => {
-        const app = {
+        const app: TFileIssueApp = {
             startText: '# ISSUE 7',
-            issueList: [{ idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] }],
+            issueList: [{ idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] as never }],
         };
         expect(() => fileIssueAppMd.serialize(app)).toThrow(/ISSUE-заголовок/);
     });
 
     it('serialize отклоняет ISSUE-заголовок уровня 2 в преамбуле', () => {
-        const app = {
+        const app: TFileIssueApp = {
             startText: '## ISSUE 7',
-            issueList: [{ idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] }],
+            issueList: [{ idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] as never }],
         };
         expect(() => fileIssueAppMd.serialize(app)).toThrow(/ISSUE-заголовок/);
     });
 
     it('ISSUE-заголовок внутри fence в преамбуле переживает round-trip', () => {
-        const app = {
+        const app: TFileIssueApp = {
             startText: '~~~\n# ISSUE 2\n~~~',
             issueList: [{
                 idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'),
@@ -396,7 +397,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет невалидный fd-obj-action', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -421,7 +422,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет ISSUE-заголовок (L1) в теле последнего OBJECT', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -550,7 +551,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет ISSUE без fd-to (комплект на записи)', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -566,7 +567,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет OBJECT без fd-obj (комплект на записи)', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -582,7 +583,7 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет ISSUE с неизвестным общим свойством (не undefined)', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },
@@ -598,16 +599,16 @@ describe('регрессии ревью (app, P1)', () => {
     });
 
     it('serialize отклоняет ISSUE без OBJECT', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
-                { idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] },
+                { idx: { i1: 1 }, title: 'ISSUE' as const, propList: props('2026-12-20T18:23:13Z'), objectList: [] as never },
             ],
         };
         expect(() => fileIssueAppMd.serialize(app)).toThrow(/без OBJECT/);
     });
 
     it('serialize отклоняет OBJECT с неизвестным свойством (не undefined)', () => {
-        const app = {
+        const app: TFileIssueApp = {
             issueList: [
                 {
                     idx: { i1: 1 },

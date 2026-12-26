@@ -463,6 +463,15 @@ describe('fileChatMdSerialize', () => {
     expect(viaText(once)).toEqual(once);
   });
 
+  it('serialize отклоняет текст с битым свойством после заголовка (round-trip)', () => {
+    const fd = {
+      messageList: [
+        { idx: { i1: 1 }, title: 'MESSAGE' as const, propList: [], text: 'Итог\n## Заметка\n[см. std::vector' },
+      ],
+    };
+    expect(() => coreMd.serialize(fileChatMd.serialize(fd))).toThrow(/незакрытую скобку в свойстве/);
+  });
+
   it('serialize отклоняет индекс с нулём', () => {
     const fd = {
       messageList: [{ idx: { i1: 0 }, title: 'MESSAGE' as const, propList: [], text: 'x' }],

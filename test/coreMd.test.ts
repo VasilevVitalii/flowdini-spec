@@ -256,6 +256,28 @@ describe('coreMdSerialize: валидация входа (не выдаёт до
     expect(() => coreMd.serialize(t)).toThrow(/строки свойств/);
   });
 
+  it('битое свойство после заголовка L2 в тексте отклоняется (round-trip)', () => {
+    const t = { chapterList: [ch(1, 'A', { text: 'Итог\n## Заметка\n[см. std::vector' })] };
+    expect(() => coreMd.serialize(t)).toThrow(/незакрытую скобку в свойстве/);
+  });
+
+  it('битое свойство после заголовка в преамбуле отклоняется (round-trip)', () => {
+    const t = { startText: '## Заметка\n[см. std::vector', chapterList: [ch(1, 'A')] };
+    expect(() => coreMd.serialize(t)).toThrow(/незакрытую скобку в свойстве/);
+  });
+
+  it('битое свойство внутри fence — текст, не отклоняется (round-trip)', () => {
+    const text = '```\n[см. std::vector\n```';
+    const t = { chapterList: [ch(1, 'A', { text })] };
+    expect(coreMd.parse(coreMd.serialize(t)).chapterList[0].text).toBe(text);
+  });
+
+  it('битое свойство под заголовком L3 (ниже L2) — текст, не отклоняется (round-trip)', () => {
+    const text = '### Назначение\n[см. std::vector';
+    const t = { chapterList: [ch(1, 'A', { text })] };
+    expect(coreMd.parse(coreMd.serialize(t)).chapterList[0].text).toBe(text);
+  });
+
   it('уровень 3 (ниже L2) отклоняется на записи', () => {
     const t = { chapterList: [ch(1, 'A', { chapterList: [ch(2, 'B', { chapterList: [ch(3, 'C')] })] })] };
     expect(() => coreMd.serialize(t)).toThrow(/недопустимый уровень/);

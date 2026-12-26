@@ -281,13 +281,45 @@ function hasBalancedBrackets(s: string): boolean {
     return depth === 0;
 }
 
+/**
+ * Тело/преамбула не должны содержать битое свойство — строку `[kind:: …` с
+ * незакрытой скобкой в позиции свойств (сразу после заголовка L1/L2 вне fence),
+ * иначе serialize выдаёт документ, который собственный parse не прочитает:
+ * при чтении parsePropertyLine бросит «незакрытая скобка в свойстве».
+ * Проверяет ровно те строки, которые parse прочитает как свойства: подряд
+ * идущие после заголовка L1/L2 вне fence, пока идут поля. `firstLineInProps`
+ * задаёт, стоит ли первая строка текста в позиции свойств (для тела главы —
+ * да, она сразу после заголовка главы; для преамбулы — нет, документ начинается).
+ */
+function assertNoBrokenProperty(text: string, eol: string, ctx: string, firstLineInProps: boolean): void {
+    let fence: { char: string; len: number } | null = null;
+    let inProps = firstLineInProps;
+    for (const line of text.split(eol)) {
+        if (fence) {
+            if (isClosingFence(line, fence.char, fence.len)) fence = null;
+            continue;
+        }
+        const opened = openFence(line);
+        if (opened) { fence = opened; inProps = false; continue; }
+        const m = HEADING_RE.exec(line);
+        if (m && m[1].length <= 2) { inProps = true; continue; }
+        if (inProps) {
+            try {
+                if (parsePropertyLine(line) === null) inProps = false;
+            } catch {
+                throw new Error(`coreMd: ${ctx} содержит незакрытую скобку в свойстве — документ не переживёт round-trip`);
+            }
+        }
+    }
+}
+
 /** `serialize` валидирует структуру (уровни/свойства/заголовки) и EOL-совместимость
  * `text`/`startText`, чтобы не выдать документ, который `parse` прочитает иначе.
  * Содержимое тел (заголовки/fence внутри `text`) — зона доменных `validateText`:
  * «заголовок в теле» — доменное решение (напр. issue-dom держит `# RESULT` в тексте).
  * Проверки: заголовок без перевода строки, валидные kind/val, строгое нарастание
  * уровня (главы только L1/L2), непустой kind без `:`, первая строка текста
- * не должна быть строкой свойств. */
+ * не должна быть строкой свойств, текст не должен содержать битое свойство. */
 function validateSerializableChapter(ch: TCoreMdChapter, parentLevel: number, eol: string): void {
     if (!Number.isInteger(ch.level) || ch.level < 1 || ch.level > 2) {
         throw new Error(`coreMd: недопустимый уровень ${ch.level} (ожидался 1..2; ниже L2 — текст)`);
@@ -311,6 +343,7 @@ function validateSerializableChapter(ch: TCoreMdChapter, parentLevel: number, eo
     }
     if (ch.text !== undefined) assertEolCompatible(ch.text, eol, `текст главы "${ch.title}"`);
     if (ch.level <= 2 && ch.text !== undefined) {
+        assertNoBrokenProperty(ch.text, eol, `текст главы "${ch.title}"`, true);
         const firstLine = ch.text.split(/\r\n|\n|\r/)[0];
         if (parsePropertyLine(firstLine) !== null) {
             throw new Error(`coreMd: текст главы "${ch.title}" начинается со строки свойств — документ не переживёт round-trip`);
@@ -348,6 +381,8 @@ function coreMdSerialize(coreMd: TCoreMd): string {
         if (coreMd.startText.startsWith("\uFEFF")) {
             throw new Error(`coreMd: преамбула начинается с BOM (U+FEFF) — документ не переживёт round-trip`);
         }
+        // Битое свойство после заголовка L1/L2 в преамбуле станет главой и уронит чтение.
+        assertNoBrokenProperty(coreMd.startText, eol, "преамбула", false);
     }
     const parts: string[] = [];
     if (coreMd.startText !== undefined) parts.push(coreMd.startText);
@@ -394,6 +429,8 @@ export function assertEolCompatible(text: string, eol: string, ctx: string): voi
  * Тело не должно содержать строки, которые при чтении трактуются структурно:
  * незакрытый fence или заголовок уровнем меньше `minLevel` (закрыл бы родителя).
  * Иначе `serialize` выдаёт документ, который собственный `parse` не прочитает.
+ * (Незакрытое свойство под L1/L2 — третий такой hazard — ловит отдельно
+ * `assertNoBrokenProperty` на записи, в `validateSerializableChapter`/`coreMdSerialize`.)
  */
 export function validateText(text: string, eol: string, minLevel: TCoreMdLevel, ctx: string): void {
     assertEolCompatible(text, eol, ctx);
