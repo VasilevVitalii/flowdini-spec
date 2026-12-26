@@ -1,7 +1,7 @@
 {
   "name": "flowdini-spec",
-  "version": "0.6.0",
-  "description": "Markdown parser for flowdini specs: headings (levels 1-3) and Obsidian inline fields",
+  "version": "0.7.0",
+  "description": "Deterministic markdown storage for flowdini: coreMd (normalized idempotent structure), commonMd (shared fd-properties + issue versioning), fileChatMd (chat semantics), fileIssueAppMd/fileIssueDomMd (ТЗ notation), DirFd (contained file access)",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "npm run build && node scripts/smoke.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm test && npm run build"
   },
   "keywords": [
     "markdown",

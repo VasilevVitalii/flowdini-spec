@@ -1,9 +1,20 @@
 /**
  * Низкоуровневый разбор/сериализация нашего md-диалекта: только СТРУКТУРА
- * (главы, уровни заголовков, строка свойств, сырой текст). Семантика fd
- * (номера разделов, адреса, роли, этапы, дуги) сюда не входит — её строит
- * слой `fdMd` поверх. Содержимое (`text`/`startText`/`val`) не разбирается и
- * печатается как есть — поэтому round-trip не теряет информацию.
+ * (главы уровней 1–2, строка свойств, сырой текст). Доменная семантика
+ * (номера разделов, адреса, роли, этапы, дуги, блоки версии) сюда не входит —
+ * её строят слои `commonMd` / `fileChatMd` / `fileIssueAppMd` / `fileIssueDomMd` поверх.
+ * Заголовки ниже L2 (`###` и глубже) — не главы: непрозрачный текст, хранится
+ * verbatim в `text` родителя; не разбирается, не валидируется, не меняется.
+ *
+ * Round-trip НОРМАЛИЗОВАННЫЙ и ИДЕМПОТЕНТНЫЙ, но НЕ байт-в-байт: «грязный»
+ * ввод пересохраняется в каноническом виде, а канонический вывод — неподвижная
+ * точка (`serialize(parse(serialize(parse(t)))) === serialize(parse(t))`).
+ * Нормализуется оформление: ведущие пробелы/таб перед текстом заголовка L1/L2,
+ * пробелы по краям `val`, склейка нескольких свойств в одну строку, удаление
+ * BOM, одна ведущая пустая строка перед первым заголовком. Содержимое тела
+ * (`text`, включая краевые пустые строки и финальный перевод строки) и EOL
+ * сохраняются (`\n` или `\r\n`; поле `eol` ставится только для `\r\n`);
+ * смешанный EOL не поддерживается.
  */
 
 /** Уровень заголовка (`#`…`#########`) — синтаксис, НЕ номер раздела. */
@@ -17,7 +28,7 @@ export interface TCoreMdProperty {
 
 /** Глава: заголовок + строка свойств + вложенные главы + сырое тело. */
 export interface TCoreMdChapter {
-    /** Уровень заголовка. */
+    /** Уровень заголовка: 1 или 2 (ниже L2 — текст, не глава). */
     level: TCoreMdLevel;
     /** Текст заголовка без решёток, сырой строкой (напр. `"ISSUE 1"`). */
     title: string;
@@ -25,15 +36,21 @@ export interface TCoreMdChapter {
     propertyList: TCoreMdProperty[];
     /** Вложенные главы в порядке появления. */
     chapterList: TCoreMdChapter[];
-    /** Сырое тело раздела; `undefined` — тела нет. */
+    /**
+     * Сырое тело раздела, байт-в-байт: включает краевые пустые строки и всё
+     * содержимое ниже L2 (`###` и глубже) verbatim — оно не разбирается как главы.
+     * `undefined` — строк тела нет вовсе; `""` — ровно одна пустая строка.
+     */
     text?: string;
 }
 
 /** Распарсенный md-документ: преамбула + главы. */
 export interface TCoreMd {
-    /** Сырой текст до первого заголовка; `undefined` — преамбулы нет. */
+    /** Сырой текст до первого заголовка (байт-в-байт); `undefined` — преамбулы нет. */
     startText?: string;
     chapterList: TCoreMdChapter[];
+    /** EOL исходного текста; ставится только когда он `\r\n` (иначе — `\n`). */
+    eol?: "\n" | "\r\n";
 }
 
 export const coreMd = {
@@ -41,29 +58,36 @@ export const coreMd = {
     serialize: (coreMd: TCoreMd) => {return coreMdSerialize(coreMd)}
 }
 
-const HEADING_RE = /^ {0,3}(#{1,9})(?:[ \t]+(.*))?$/;
-const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+/** Строка-заголовок уровня 1..9 — общая для coreMd и доменных слоёв. */
+export const HEADING_RE = /^[ \t]*(#{1,9})(?:[ \t]+(.*))?$/;
+const OPEN_FENCE_RE = /^[ \t]*(?:[-*+] {1,4}|\d{1,9}[.)] {1,4})?(`{3,}|~{3,})/;
 
-/** Закрывающая последовательность `#` (после пробела) — синтаксис ATX, не текст. */
-function stripClosingHashes(text: string): string {
-    const m = /^(.*?)[ \t]+#+[ \t]*$/.exec(text);
-    return m ? m[1] : text;
-}
-
-function openFence(line: string): { char: string; len: number } | null {
+/**
+ * Открывающий fence по CommonMark: info string backtick-fence не может
+ * содержать обратных кавычек, иначе строка вида ` ```SELECT 1``` ` —
+ * инлайн-код, а не открытие блока. У tilde-fence ограничения на info string нет.
+ */
+export function openFence(line: string): { char: string; len: number } | null {
     const m = OPEN_FENCE_RE.exec(line);
     if (!m) return null;
-    return { char: m[1][0], len: m[1].length };
+    const char = m[1][0];
+    const rest = line.slice(m[0].length);
+    if (char === "`" && rest.includes("`")) return null;
+    return { char, len: m[1].length };
 }
 
-function isClosingFence(line: string, char: string, len: number): boolean {
-    const re = new RegExp(`^ {0,3}${char}{${len},}\\s*$`);
+export function isClosingFence(line: string, char: string, len: number): boolean {
+    const re = new RegExp(`^[ \t]*${char}{${len},}[ \t]*$`);
     return re.test(line);
 }
 
+/** Символы, недопустимые в `kind` свойства: разделитель `::`, скобки и переводы строк. */
+const INVALID_KIND_CHARS = /[:\[\]\r\n\u2028\u2029]/;
+
 /**
  * Разобрать строку в свойства `[kind:: val]`. Возвращает `null`, если строка
- * не состоит целиком из полей (пустая, обычный текст или `[[...]]` без `::`).
+ * не состоит целиком из полей: пустая, обычный текст, `[[...]]`, либо `kind`
+ * с `:`/скобками/переводом строки (такое поле — не свойство, а текст).
  * Несколько полей в одной строке допустимы.
  */
 function parsePropertyLine(line: string): TCoreMdProperty[] | null {
@@ -93,22 +117,16 @@ function parsePropertyLine(line: string): TCoreMdProperty[] | null {
         const inner = line.slice(i + 1, j - 1);
         const sep = inner.indexOf("::");
         if (sep < 0) return null; // `[[link]]` без `::` — не свойство
-        const kind = inner.slice(0, sep).trim();
-        if (kind === "") return null;
-        props.push({ kind, val: inner.slice(sep + 2).trim() });
+        const kindRaw = inner.slice(0, sep);
+        const valRaw = inner.slice(sep + 2);
+        // Симметрия с serialize: разделители строк/`:`/скобки в kind, разделители строк в val — не свойство, а текст.
+        if (kindRaw.trim() === "" || INVALID_KIND_CHARS.test(kindRaw)) return null;
+        if (/[\r\n\u2028\u2029]/.test(valRaw)) return null;
+        props.push({ kind: kindRaw.trim(), val: valRaw.trim() });
         sawField = true;
         i = j;
     }
     return sawField ? props : null;
-}
-
-/** Убрать пустые строки по краям. */
-function trimBlank(lines: string[]): string[] {
-    let s = 0;
-    let e = lines.length;
-    while (s < e && lines[s].trim() === "") s++;
-    while (e > s && lines[e - 1].trim() === "") e--;
-    return lines.slice(s, e);
 }
 
 interface RawChapter {
@@ -124,20 +142,35 @@ function appendText(stack: RawChapter[], line: string): void {
     if (top) top.textLines.push(line);
 }
 
-function finalize(ch: RawChapter): TCoreMdChapter {
-    const text = trimBlank(ch.textLines).join("\n");
+function finalize(ch: RawChapter, eol: string): TCoreMdChapter {
     const out: TCoreMdChapter = {
         level: ch.level,
         title: ch.title,
         propertyList: ch.propertyList,
-        chapterList: ch.chapterList.map(finalize),
+        chapterList: ch.chapterList.map((c) => finalize(c, eol)),
     };
-    if (text !== "") out.text = text;
+    if (ch.textLines.length > 0) out.text = ch.textLines.join(eol);
     return out;
 }
 
+/** Определить EOL; смешанный (`\r\n` вместе с голым `\n`/`\r`) не поддерживается. */
+function detectEol(text: string): "\n" | "\r\n" {
+    const hasCRLF = text.includes("\r\n");
+    const bareLF = text.replace(/\r\n/g, "").includes("\n");
+    const bareCR = text.replace(/\r\n/g, "").includes("\r");
+    if (hasCRLF && (bareLF || bareCR)) {
+        throw new Error(`coreMd: смешанный EOL (\\r\\n и \\n/\\r) не поддерживается`);
+    }
+    if (!hasCRLF && bareCR) {
+        throw new Error(`coreMd: EOL "\\r" (Mac Classic) не поддерживается`);
+    }
+    return hasCRLF ? "\r\n" : "\n";
+}
+
 function coreMdParse(text: string): TCoreMd {
-    const lines = text.split(/\r?\n/);
+    if (text.startsWith("\uFEFF")) text = text.slice(1); // UTF-8 BOM — не часть документа
+    const eol = detectEol(text);
+    const lines = text.split(eol);
     const root: RawChapter[] = [];
     const stack: RawChapter[] = [];
     let inFence: { char: string; len: number } | null = null;
@@ -160,13 +193,14 @@ function coreMdParse(text: string): TCoreMd {
             i++;
             continue;
         }
-        if (HEADING_RE.test(line)) break;
+        const pm = HEADING_RE.exec(line);
+        if (pm && pm[1].length <= 2) break;
         preambleLines.push(line);
         i++;
     }
 
-    const startText = trimBlank(preambleLines).join("\n");
     const out: TCoreMd = { chapterList: [] };
+    const startText = preambleLines.join(eol);
     if (startText !== "") out.startText = startText;
 
     // Главы.
@@ -186,9 +220,9 @@ function coreMdParse(text: string): TCoreMd {
             continue;
         }
         const m = HEADING_RE.exec(line);
-        if (m) {
+        if (m && m[1].length <= 2) {
             const level = m[1].length as TCoreMdLevel;
-            const title = stripClosingHashes(m[2] ?? "");
+            const title = m[2] ?? "";
             const chapter: RawChapter = {
                 level,
                 title,
@@ -203,11 +237,13 @@ function coreMdParse(text: string): TCoreMd {
             else stack[stack.length - 1].chapterList.push(chapter);
             stack.push(chapter);
             // Строка свойств: подряд идущие строки, целиком состоящие из полей.
+            // Главы бывают только L1/L2 (ниже L2 — непрозрачный текст), поэтому
+            // свойства разбираются всегда.
             i++;
             while (i < lines.length) {
                 const props = parsePropertyLine(lines[i]);
                 if (props === null) break;
-                chapter.propertyList.push(...props);
+                for (const p of props) chapter.propertyList.push(p);
                 i++;
             }
             continue; // i стоит на первой не-свойственной строке (или за концом)
@@ -216,21 +252,168 @@ function coreMdParse(text: string): TCoreMd {
         i++;
     }
 
-    out.chapterList = root.map(finalize);
+    if (inFence) throw new Error(`coreMd: незакрытый fence — документ не корректен`);
+
+    out.chapterList = root.map((c) => finalize(c, eol));
+    if (eol === "\r\n") out.eol = "\r\n";
     return out;
 }
 
+function hasBalancedBrackets(s: string): boolean {
+    let depth = 0;
+    for (const c of s) {
+        if (c === "[") depth++;
+        else if (c === "]") {
+            depth--;
+            if (depth < 0) return false;
+        }
+    }
+    return depth === 0;
+}
+
+/** `serialize` валидирует структуру (уровни/свойства/заголовки) и EOL-совместимость
+ * `text`/`startText`, чтобы не выдать документ, который `parse` прочитает иначе.
+ * Содержимое тел (заголовки/fence внутри `text`) — зона доменных `validateText`:
+ * «заголовок в теле» — доменное решение (напр. issue-dom держит `# RESULT` в тексте).
+ * Проверки: заголовок без перевода строки, валидные kind/val, строгое нарастание
+ * уровня (главы только L1/L2), непустой kind без `:`, первая строка текста
+ * не должна быть строкой свойств. */
+function validateSerializableChapter(ch: TCoreMdChapter, parentLevel: number, eol: string): void {
+    if (!Number.isInteger(ch.level) || ch.level < 1 || ch.level > 2) {
+        throw new Error(`coreMd: недопустимый уровень ${ch.level} (ожидался 1..2; ниже L2 — текст)`);
+    }
+    if (ch.level <= parentLevel) {
+        throw new Error(`coreMd: глава уровня ${ch.level} не может быть вложена в главу уровня ${parentLevel}`);
+    }
+    if (ch.title.includes("\n") || ch.title.includes("\r") || ch.title.includes("\u2028") || ch.title.includes("\u2029")) {
+        throw new Error(`coreMd: заголовок "${ch.title}" содержит перевод строки`);
+    }
+    for (const p of ch.propertyList) {
+        if (p.kind.trim() === "" || INVALID_KIND_CHARS.test(p.kind)) {
+            throw new Error(`coreMd: kind "${p.kind}" недопустим (содержит : / скобки / перевод строки / пуст)`);
+        }
+        if (p.val.includes("\n") || p.val.includes("\r") || p.val.includes("\u2028") || p.val.includes("\u2029")) {
+            throw new Error(`coreMd: значение свойства "${p.kind}" содержит перевод строки`);
+        }
+        if (!hasBalancedBrackets(p.val)) {
+            throw new Error(`coreMd: значение свойства "${p.kind}" — несбалансированные скобки`);
+        }
+    }
+    if (ch.text !== undefined) assertEolCompatible(ch.text, eol, `текст главы "${ch.title}"`);
+    if (ch.level <= 2 && ch.text !== undefined) {
+        const firstLine = ch.text.split(/\r\n|\n|\r/)[0];
+        if (parsePropertyLine(firstLine) !== null) {
+            throw new Error(`coreMd: текст главы "${ch.title}" начинается со строки свойств — документ не переживёт round-trip`);
+        }
+    }
+    validateChapterList(ch.chapterList, ch.level, eol);
+}
+
+/** Соседние главы: уровень не должен расти, иначе при чтении одна станет вложенной в другую. */
+function validateChapterList(chapters: TCoreMdChapter[], parentLevel: number, eol: string): void {
+    let prevLevel = 0;
+    for (const ch of chapters) {
+        if (prevLevel !== 0 && ch.level > prevLevel) {
+            throw new Error(`coreMd: глава уровня ${ch.level} следует за главой уровня ${prevLevel} — при чтении станет вложенной`);
+        }
+        validateSerializableChapter(ch, parentLevel, eol);
+        prevLevel = ch.level;
+    }
+}
+
 function serializeChapter(ch: TCoreMdChapter, parts: string[]): void {
-    if (parts.length > 0) parts.push("");
-    parts.push("#".repeat(ch.level) + " " + ch.title);
-    for (const p of ch.propertyList) parts.push(`[${p.kind}:: ${p.val}]`);
-    if (ch.text !== undefined) parts.push("", ch.text);
+    parts.push("#".repeat(ch.level) + (ch.title !== "" ? " " + ch.title : ""));
+    if (ch.propertyList.length > 0)
+        parts.push(ch.propertyList.map((p) => `[${p.kind}:: ${p.val}]`).join(""));
+    if (ch.text !== undefined) parts.push(ch.text);
     for (const sub of ch.chapterList) serializeChapter(sub, parts);
 }
 
 function coreMdSerialize(coreMd: TCoreMd): string {
+    const eol = coreMd.eol ?? "\n";
+    validateChapterList(coreMd.chapterList, 0, eol);
+    if (coreMd.startText !== undefined) {
+        assertEolCompatible(coreMd.startText, eol, "преамбула");
+        // BOM в начале преамбулы при чтении отбрасывается как подпись — документ не переживёт round-trip.
+        if (coreMd.startText.startsWith("\uFEFF")) {
+            throw new Error(`coreMd: преамбула начинается с BOM (U+FEFF) — документ не переживёт round-trip`);
+        }
+    }
     const parts: string[] = [];
     if (coreMd.startText !== undefined) parts.push(coreMd.startText);
     for (const ch of coreMd.chapterList) serializeChapter(ch, parts);
-    return parts.join("\n");
+    return parts.join(eol);
+}
+
+/**
+ * Ниже — общие текстовые примитивы (синтаксис, без доменной семантики), которые
+ * переиспользуют доменные слои (`fileChatMd`, `fileIssueAppMd`, `fileIssueDomMd`).
+ */
+
+/** Убрать краевые пустые строки тела (структурные разделители — не содержимое). */
+export function trimBody(text: string, eol: string): string {
+    const lines = text.split(eol);
+    let s = 0;
+    let e = lines.length;
+    while (s < e && lines[s].trim() === "") s++;
+    while (e > s && lines[e - 1].trim() === "") e--;
+    return lines.slice(s, e).join(eol);
+}
+
+/** Каноничный текст главы (с поддеревом): заголовок + свойства одной строкой + тело + вложенные главы. Доменные слои используют её для склейки подглавы в текст; оформление нормализуется, тело сохраняется как есть. */
+export function renderChapterAsText(ch: TCoreMdChapter, eol: string): string {
+    const parts: string[] = [];
+    serializeChapter(ch, parts);
+    return parts.join(eol);
+}
+
+/** Текст не должен содержать чужой EOL (иначе round-trip сменит EOL документа). */
+export function assertEolCompatible(text: string, eol: string, ctx: string): void {
+    if (text === "") return;
+    if (eol === "\n") {
+        if (text.includes("\r")) throw new Error(`coreMd: ${ctx} содержит \\r — EOL документа \\n`);
+    } else if (eol === "\r\n") {
+        const rest = text.replace(/\r\n/g, "");
+        if (rest.includes("\n") || rest.includes("\r")) {
+            throw new Error(`coreMd: ${ctx} содержит смешанный EOL (\\r\\n и \\n/\\r) не поддерживается`);
+        }
+    }
+}
+
+/**
+ * Тело не должно содержать строки, которые при чтении трактуются структурно:
+ * незакрытый fence или заголовок уровнем меньше `minLevel` (закрыл бы родителя).
+ * Иначе `serialize` выдаёт документ, который собственный `parse` не прочитает.
+ */
+export function validateText(text: string, eol: string, minLevel: TCoreMdLevel, ctx: string): void {
+    assertEolCompatible(text, eol, ctx);
+    let fence: { char: string; len: number } | null = null;
+    for (const line of text.split(eol)) {
+        if (fence) {
+            if (isClosingFence(line, fence.char, fence.len)) fence = null;
+            continue;
+        }
+        const opened = openFence(line);
+        if (opened) { fence = opened; continue; }
+        const h = HEADING_RE.exec(line);
+        if (h) {
+            const level = h[1].length as TCoreMdLevel;
+            if (level < minLevel) {
+                throw new Error(`coreMd: ${ctx} содержит заголовок уровня ${level} — документ не переживёт round-trip`);
+            }
+        }
+    }
+    if (fence) {
+        throw new Error(`coreMd: ${ctx} содержит незакрытый fence — документ не переживёт round-trip`);
+    }
+}
+
+/** Номера разделов должны быть целыми и >= 1; возвращает тот же массив. */
+export function assertPositiveIndex(nums: number[], what: string): number[] {
+    for (const n of nums) {
+        if (!Number.isSafeInteger(n) || n < 1) {
+            throw new Error(`coreMd: ${what} должен быть целым (в безопасном диапазоне) и >= 1, получено ${n}`);
+        }
+    }
+    return nums;
 }
