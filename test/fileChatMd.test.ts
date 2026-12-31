@@ -159,51 +159,36 @@ describe('fileChatMdParse: ответ (reply)', () => {
   });
 });
 
-describe('fileChatMdParse: fd-placeholder (ответ-заглушка)', () => {
-  it('reply-заглушка: fd-placeholder последним свойством, пустой текст', () => {
-    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: true]\n';
-    expect(fileChatMd.parse(coreMd.parse(md))).toEqual({
-      messageList: [
-        {
-          idx: { i1: 3 },
-          title: 'MESSAGE',
-          propList: [
-            { kind: ECommonPropertyKind.fdCreatedAt, ts: new Date('2026-12-17T23:04:03Z') },
-            { kind: EChatPropertyKind.fdReply, idx: { i1: 2, i2: 1 }, title: 'QUESTION' },
-            { kind: EChatPropertyKind.fdPlaceholder, val: 'true' },
-          ],
-          text: '',
-        },
-      ],
-    });
-  });
-
-  it('fd-placeholder сериализуется последним и переживает round-trip', () => {
-    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: true]\n\nответ';
-    const once = fileChatMd.serialize(fileChatMd.parse(coreMd.parse(md)));
-    expect(once.chapterList[0].propertyList[2]).toEqual({ kind: 'fd-placeholder', val: 'true' });
-    expect(viaText(once)).toEqual(once);
+describe('fileChatMdParse: reply-заглушка (пустой текст)', () => {
+  it('reply с пустым текстом — неотвеченная заглушка, round-trip', () => {
+    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]]\n';
+    const parsed = fileChatMd.parse(coreMd.parse(md));
+    expect(parsed.messageList).toEqual([
+      {
+        idx: { i1: 3 },
+        title: 'MESSAGE',
+        propList: [
+          { kind: ECommonPropertyKind.fdCreatedAt, ts: new Date('2026-12-17T23:04:03Z') },
+          { kind: EChatPropertyKind.fdReply, idx: { i1: 2, i2: 1 }, title: 'QUESTION' },
+        ],
+        text: '',
+      },
+    ]);
+    const core = fileChatMd.serialize(parsed);
+    expect(viaText(core)).toEqual(core);
   });
 
   it('между заглушками — 3 пустые строки (и после последней тоже)', () => {
-    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: true]\n# MESSAGE 4\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.2]]][fd-placeholder:: true]\n';
+    const md = '# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]]\n# MESSAGE 4\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.2]]]\n';
     const core = fileChatMd.serialize(fileChatMd.parse(coreMd.parse(md)));
     // MESSAGE 3 — не последняя заглушка: текст = два EOL → 3 пустые строки до MESSAGE 4.
     expect(core.chapterList[0].text).toBe('\n\n');
     // MESSAGE 4 — последняя: три EOL (3 пустые строки в конце файла).
     expect(core.chapterList[1].text).toBe('\n\n\n');
     const s = coreMd.serialize(core);
-    expect(s).toContain('[fd-placeholder:: true]\n\n\n\n# MESSAGE 4');
-    expect(s.endsWith('[fd-placeholder:: true]\n\n\n\n')).toBe(true);
+    expect(s).toContain('[fd-reply:: [[#QUESTION 2.1]]]\n\n\n\n# MESSAGE 4');
+    expect(s.endsWith('[fd-reply:: [[#QUESTION 2.2]]]\n\n\n\n')).toBe(true);
     expect(viaText(core)).toEqual(core);
-  });
-
-  it('fd-placeholder с неверным значением отклоняется', () => {
-    expect(() => fileChatMd.parse(coreMd.parse('# MESSAGE 3\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: false]'))).toThrow(/допускает только значение "true"/);
-  });
-
-  it('fd-placeholder недопустим на простом сообщении', () => {
-    expect(() => fileChatMd.parse(coreMd.parse('# MESSAGE 1\n[fd-createdAt:: 2026-12-17T23:04:03Z][fd-placeholder:: true]\n\nтекст'))).toThrow(/недопустимо/);
   });
 });
 
@@ -857,16 +842,6 @@ describe('регрессии ревью (chat, P1/P2)', () => {
     expect(() => fileChatMd.serialize(fd)).toThrow(/EOL/);
   });
 
-  it('parse отклоняет более одного fd-placeholder', () => {
-    const md = [
-      '# MESSAGE 1',
-      '[fd-createdAt:: 2026-12-17T23:01:03Z][fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: true][fd-placeholder:: true]',
-      '',
-      'x',
-    ].join('\n');
-    expect(() => fileChatMd.parse(coreMd.parse(md))).toThrow(/повторяется/);
-  });
-
   it('serialize отклоняет невалидный fd-stage', () => {
     const fd = {
       messageList: [
@@ -1032,12 +1007,11 @@ describe('fileChatMd регрессии ревью №7', () => {
     expect(() => fileChatMd.parse(coreMd.parse('# MESSAGE 3\n[fd-reply:: [[2.1.]]]\n\nвсе норм'))).toThrow(/требуется "#"/);
   });
 
-  it('ответ без fd-createdAt (reply+placeholder) round-trips — тип допускает [reply, placeholder]', () => {
-    const md = '# MESSAGE 3\n[fd-reply:: [[#QUESTION 2.1]]][fd-placeholder:: true]\n\nчерновик';
+  it('ответ без fd-createdAt (только fd-reply) round-trips — тип допускает [reply]', () => {
+    const md = '# MESSAGE 3\n[fd-reply:: [[#QUESTION 2.1]]]\n\nчерновик';
     const parsed = fileChatMd.parse(coreMd.parse(md));
     expect(parsed.messageList[0].propList).toEqual([
       { kind: EChatPropertyKind.fdReply, idx: { i1: 2, i2: 1 }, title: 'QUESTION' },
-      { kind: EChatPropertyKind.fdPlaceholder, val: 'true' },
     ]);
     const core = fileChatMd.serialize(parsed);
     expect(viaText(core)).toEqual(core);

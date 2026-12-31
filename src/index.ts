@@ -22,7 +22,6 @@ export type {
   TFileChatPropertyReply,
   TFileChatPropertyStageRequest,
   TFileChatPropertyStage,
-  TFileChatPropertyPlaceholder,
   TFileChatPropertyDraft,
   TFileChatPropertyMessageText,
   TFileChatPropertyMessageCompound,
